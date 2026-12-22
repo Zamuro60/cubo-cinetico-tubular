@@ -1,0 +1,2070 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cubo Cinético</title>
+  <style>
+    :root {
+      --bg: #030305;
+      --panel-bg: rgba(10, 10, 14, 0.80);
+      --panel-border: rgba(255, 255, 255, 0.11);
+      --text: rgba(245, 247, 252, 0.94);
+      --text-muted: rgba(200, 206, 218, 0.56);
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Inter", Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    canvas#scene {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+
+    canvas#scene.mode-hover {
+      cursor: crosshair;
+    }
+
+    canvas#scene.is-grabbing {
+      cursor: grabbing;
+    }
+
+    /* Encabezado minimalista arriba a la izquierda */
+    .hud-header {
+      position: fixed;
+      top: 22px;
+      left: 24px;
+      z-index: 20;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    .hud-title {
+      margin: 0;
+      font-size: clamp(16px, 2vw, 20px);
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(245, 248, 255, 0.92);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.85);
+    }
+
+    .hud-subtitle {
+      margin: 5px 0 0 0;
+      font-size: 12.2px;
+      font-weight: 400;
+      letter-spacing: 0.02em;
+      color: var(--text-muted);
+      transition: opacity 0.45s ease;
+    }
+
+    .hud-header.interacting .hud-subtitle {
+      opacity: 0.28;
+    }
+
+    /* Barra flotante compacta inferior centrada */
+    .bottom-dock {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 9px;
+      pointer-events: none;
+    }
+
+    .audio-hint {
+      pointer-events: auto;
+      appearance: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(8, 9, 13, 0.68);
+      color: rgba(232, 236, 246, 0.78);
+      font-size: 11.4px;
+      letter-spacing: 0.02em;
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      cursor: pointer;
+      transition: opacity 0.35s ease, background 0.2s ease, border-color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .audio-hint:hover {
+      background: rgba(18, 20, 28, 0.82);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #e8f1ff;
+      box-shadow: 0 0 9px rgba(210, 230, 255, 0.9);
+      animation: softPulse 2.4s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    .pulse-dot.ready {
+      background: #8be7b4;
+      box-shadow: 0 0 9px rgba(139, 231, 180, 0.85);
+      animation: none;
+    }
+
+    .pulse-dot.muted {
+      background: rgba(190, 196, 210, 0.45);
+      box-shadow: none;
+      animation: none;
+    }
+
+    @keyframes softPulse {
+      0%, 100% { opacity: 0.4; transform: scale(0.86); }
+      50% { opacity: 1; transform: scale(1.14); }
+    }
+
+    .dock-bar {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px;
+      border-radius: 999px;
+      border: 1px solid var(--panel-border);
+      background: var(--panel-bg);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      box-shadow: 0 12px 38px rgba(0, 0, 0, 0.68);
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 12.2px;
+      font-weight: 500;
+      letter-spacing: 0.025em;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease, color 0.18s ease;
+    }
+
+    .pill-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+    }
+
+    .pill-btn:active {
+      transform: scale(0.96);
+    }
+
+    .pill-btn.active {
+      background: rgba(235, 243, 255, 0.14);
+      border-color: rgba(235, 243, 255, 0.28);
+      color: #fff;
+    }
+
+    .pill-btn.muted {
+      color: rgba(200, 206, 218, 0.6);
+    }
+
+    .pill-btn svg {
+      width: 14px;
+      height: 14px;
+      opacity: 0.92;
+      flex-shrink: 0;
+    }
+
+    /* Panel desplegable de ajustes */
+    .settings-panel {
+      position: fixed;
+      bottom: 108px;
+      left: 50%;
+      transform: translateX(-50%) translateY(10px) scale(0.98);
+      z-index: 29;
+      width: min(344px, calc(100vw - 28px));
+      max-height: calc(100vh - 140px);
+      overflow-y: auto;
+      background: rgba(9, 10, 14, 0.88);
+      border: 1px solid var(--panel-border);
+      border-radius: var(--radius);
+      padding: 16px;
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .settings-panel.open {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0) scale(1);
+      pointer-events: auto;
+    }
+
+    .settings-panel::-webkit-scrollbar {
+      width: 5px;
+    }
+    .settings-panel::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: 999px;
+    }
+
+    .section {
+      margin-bottom: 14px;
+    }
+    .section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-label {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    .segmented.cols-2 {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(230, 235, 245, 0.78);
+      border-radius: 8px;
+      padding: 7px 6px;
+      font-size: 11.2px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: #fff;
+    }
+
+    .seg-btn.active {
+      background: rgba(255, 255, 255, 0.17);
+      border-color: rgba(255, 255, 255, 0.38);
+      color: #fff;
+    }
+
+    .theme-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 6px;
+    }
+
+    .theme-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.04);
+      color: rgba(235, 240, 248, 0.85);
+      border-radius: 8px;
+      padding: 7px 9px;
+      font-size: 11.4px;
+      font-weight: 500;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.18s ease;
+    }
+    .theme-btn:hover {
+      background: rgba(255, 255, 255, 0.09);
+    }
+    .theme-btn.active {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.38);
+      color: #fff;
+    }
+
+    .swatch {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      box-shadow: 0 0 9px currentColor;
+    }
+
+    .slider-row {
+      margin-bottom: 11px;
+    }
+    .slider-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 12px;
+      margin-bottom: 5px;
+      color: rgba(235, 240, 248, 0.86);
+    }
+
+    .slider-val {
+      font-variant-numeric: tabular-nums;
+      font-size: 11.2px;
+      color: var(--text-muted);
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f5f8ff;
+      border: 2px solid #09090d;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+      cursor: pointer;
+      transition: transform 0.15s ease;
+    }
+
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #f5f8ff;
+      border: 2px solid #09090d;
+      box-shadow: 0 0 10px rgba(255, 255, 255, 0.55);
+      cursor: pointer;
+    }
+
+    .divider {
+      height: 1px;
+      background: rgba(255, 255, 255, 0.08);
+      margin: 13px 0;
+    }
+
+    .sub-block {
+      margin-top: 9px;
+    }
+
+    .sub-label {
+      font-size: 11.4px;
+      color: rgba(235, 240, 248, 0.8);
+      margin-bottom: 5px;
+      display: block;
+    }
+
+    .quick-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+      margin-top: 12px;
+    }
+
+    .action-btn {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      background: rgba(255, 255, 255, 0.06);
+      color: #f3f6fb;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+    }
+    .action-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+    .action-btn:active {
+      transform: scale(0.97);
+    }
+
+    @media (max-width: 560px) {
+      .hud-header {
+        top: 16px;
+        left: 16px;
+      }
+      .hud-subtitle {
+        font-size: 11.2px;
+      }
+      .bottom-dock {
+        bottom: 14px;
+        width: calc(100vw - 24px);
+      }
+      .dock-bar {
+        padding: 5px;
+        gap: 4px;
+      }
+      .pill-btn {
+        padding: 7px 12px;
+        font-size: 11.6px;
+      }
+      .audio-hint {
+        font-size: 10.8px;
+        padding: 5px 11px;
+      }
+      .settings-panel {
+        bottom: 98px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="scene" aria-label="Cubo Cinético interactivo con campanas tubulares"></canvas>
+
+  <!-- Encabezado minimalista de galería -->
+  <header class="hud-header" id="hudHeader">
+    <h1 class="hud-title">Cubo Cinético</h1>
+    <p class="hud-subtitle" id="hudSubtitle">Instalación lumínica interactiva</p>
+  </header>
+
+  <!-- Panel desplegable de ajustes (cerrado por defecto) -->
+  <aside class="settings-panel" id="settingsPanel" aria-label="Ajustes de Cubo Cinético">
+    <div class="section">
+      <div class="section-label"><span>Activación</span></div>
+      <div class="segmented cols-2" id="activationGroup">
+        <button class="seg-btn active" data-activation="click" type="button">Clic izq.</button>
+        <button class="seg-btn" data-activation="hover" type="button">Al pasar</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span>Interacción</span></div>
+      <div class="segmented" id="modeGroup">
+        <button class="seg-btn active" data-mode="pluck" type="button">Elástico</button>
+        <button class="seg-btn" data-mode="part" type="button">Separar</button>
+        <button class="seg-btn" data-mode="attract" type="button">Imán</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span>Paleta LED</span></div>
+      <div class="theme-grid" id="themeGroup">
+        <button class="theme-btn active" data-theme="white" type="button">
+          <span class="swatch" style="background:#f5f9ff;color:#b8d4ff;"></span>Blanco galería
+        </button>
+        <button class="theme-btn" data-theme="amber" type="button">
+          <span class="swatch" style="background:#ffe7b8;color:#ffa438;"></span>Ámbar cálido
+        </button>
+        <button class="theme-btn" data-theme="cyan" type="button">
+          <span class="swatch" style="background:#e0fcff;color:#42dcff;"></span>Cian eléctrico
+        </button>
+        <button class="theme-btn" data-theme="spectrum" type="button">
+          <span class="swatch" style="background:linear-gradient(135deg,#5ab9ff,#6ce8cf,#ffc268,#ff7e7e);color:#8ec8ff;"></span>Espectro sutil
+        </button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section">
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="stripesRange">Cuerdas por cara</label>
+          <span class="slider-val" id="stripesVal">32</span>
+        </div>
+        <input id="stripesRange" type="range" min="16" max="44" step="2" value="32" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="elasticityRange">Elasticidad (tensión)</label>
+          <span class="slider-val" id="elasticityVal">64</span>
+        </div>
+        <input id="elasticityRange" type="range" min="20" max="100" step="1" value="64" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="bounceRange">Vibración</label>
+          <span class="slider-val" id="bounceVal">76</span>
+        </div>
+        <input id="bounceRange" type="range" min="15" max="96" step="1" value="76" />
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="section">
+      <div class="section-label"><span>Campanas Tubulares</span></div>
+
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="volumeRange">Volumen</label>
+          <span class="slider-val" id="volumeVal">75%</span>
+        </div>
+        <input id="volumeRange" type="range" min="0" max="100" step="1" value="75" />
+      </div>
+
+      <div class="sub-block">
+        <span class="sub-label">Registro</span>
+        <div class="segmented" id="registerGroup">
+          <button class="seg-btn" data-register="mid" type="button">Medias</button>
+          <button class="seg-btn active" data-register="midHigh" type="button">Med. agudas</button>
+          <button class="seg-btn" data-register="high" type="button">Agudas</button>
+        </div>
+      </div>
+
+      <div class="sub-block">
+        <span class="sub-label">Escala</span>
+        <div class="segmented" id="scaleGroup">
+          <button class="seg-btn active" data-scale="pentatonic" type="button">Pentatónica</button>
+          <button class="seg-btn" data-scale="lydian" type="button">Lidia</button>
+          <button class="seg-btn" data-scale="minor" type="button">Menor</button>
+        </div>
+      </div>
+
+      <div class="slider-row" style="margin-top:11px;">
+        <div class="slider-head">
+          <label for="brightnessRange">Brillo metálico</label>
+          <span class="slider-val" id="brightnessVal">62</span>
+        </div>
+        <input id="brightnessRange" type="range" min="15" max="100" step="1" value="62" />
+      </div>
+
+      <div class="slider-row">
+        <div class="slider-head">
+          <label for="resonanceRange">Resonancia / Cola</label>
+          <span class="slider-val" id="resonanceVal">68</span>
+        </div>
+        <input id="resonanceRange" type="range" min="20" max="100" step="1" value="68" />
+      </div>
+
+      <div class="quick-actions">
+        <button class="action-btn" id="testArpeggioBtn" type="button">Probar arpegio</button>
+        <button class="action-btn" id="resetBtn" type="button">Reiniciar</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Barra flotante inferior discreta -->
+  <div class="bottom-dock" id="bottomDock">
+    <button class="audio-hint" id="audioHint" type="button">
+      <span class="pulse-dot" id="hintDot"></span>
+      <span id="audioHintText">Haz clic izq. o arrastra en el cubo · Toca para audio</span>
+    </button>
+
+    <div class="dock-bar" role="toolbar" aria-label="Controles de Cubo Cinético">
+      <button class="pill-btn active" id="audioToggle" type="button" title="Silenciar o activar audio">
+        <svg id="iconAudioOn" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+        </svg>
+        <svg id="iconAudioOff" style="display:none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          <path d="M18.63 13A17.89 17.89 0 0 1 18 8"/>
+          <path d="M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14"/>
+          <path d="M18 8a6 6 0 0 0-9.33-5"/>
+          <line x1="1" y1="1" x2="23" y2="23"/>
+        </svg>
+        <span id="audioLabel">Audio</span>
+      </button>
+
+      <button class="pill-btn" id="quickWaveBtn" type="button" title="Lanzar onda elástica y arpegio">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 12c2.5-5 5-5 7.5 0s5 5 7.5 0 3.5-2.5 5 0"/>
+        </svg>
+        <span>Onda</span>
+      </button>
+
+      <button class="pill-btn" id="settingsToggle" type="button" aria-expanded="false" aria-controls="settingsPanel">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="4" y1="7" x2="20" y2="7"/>
+          <circle cx="9" cy="7" r="2" fill="#090a0e"/>
+          <line x1="4" y1="12" x2="20" y2="12"/>
+          <circle cx="15" cy="12" r="2" fill="#090a0e"/>
+          <line x1="4" y1="17" x2="20" y2="17"/>
+          <circle cx="10" cy="17" r="2" fill="#090a0e"/>
+        </svg>
+        <span>Ajustes</span>
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      "use strict";
+
+      /* -----------------------------------------------------------
+       * 1. CONFIGURACIÓN Y PALETAS LED
+       * ----------------------------------------------------------- */
+      const THEMES = {
+        white: {
+          core: [250, 252, 255],
+          mid: [204, 222, 255],
+          halo: [138, 174, 245],
+          ambient: "rgba(155, 185, 240, 0.11)",
+          floorTint: [205, 224, 255],
+          faceLeft: "rgba(11, 12, 16, 0.98)",
+          faceRight: "rgba(15, 16, 22, 0.98)"
+        },
+        amber: {
+          core: [255, 246, 224],
+          mid: [255, 190, 92],
+          halo: [242, 134, 34],
+          ambient: "rgba(242, 152, 44, 0.13)",
+          floorTint: [255, 186, 86],
+          faceLeft: "rgba(16, 12, 9, 0.98)",
+          faceRight: "rgba(20, 15, 10, 0.98)"
+        },
+        cyan: {
+          core: [236, 254, 255],
+          mid: [108, 232, 255],
+          halo: [84, 138, 255],
+          ambient: "rgba(44, 192, 250, 0.13)",
+          floorTint: [102, 222, 255],
+          faceLeft: "rgba(8, 14, 20, 0.98)",
+          faceRight: "rgba(11, 17, 25, 0.98)"
+        },
+        spectrum: {
+          isSpectrum: true,
+          stops: [
+            { pos: 0.0, core: [232, 246, 255], mid: [108, 188, 255], halo: [54, 118, 240] },
+            { pos: 0.35, core: [234, 255, 250], mid: [96, 228, 212], halo: [34, 172, 166] },
+            { pos: 0.7, core: [255, 248, 228], mid: [255, 202, 114], halo: [228, 146, 52] },
+            { pos: 1.0, core: [255, 236, 234], mid: [255, 146, 136], halo: [218, 86, 88] }
+          ],
+          ambient: "rgba(116, 168, 228, 0.11)",
+          floorTint: [175, 208, 242],
+          faceLeft: "rgba(11, 12, 17, 0.98)",
+          faceRight: "rgba(15, 14, 19, 0.98)"
+        }
+      };
+
+      function lerpColor(a, b, t) {
+        return [
+          Math.round(a[0] + (b[0] - a[0]) * t),
+          Math.round(a[1] + (b[1] - a[1]) * t),
+          Math.round(a[2] + (b[2] - a[2]) * t)
+        ];
+      }
+
+      function getStripeColors(theme, normIdx) {
+        if (!theme.isSpectrum) {
+          return { core: theme.core, mid: theme.mid, halo: theme.halo };
+        }
+        const stops = theme.stops;
+        for (let i = 0; i < stops.length - 1; i++) {
+          const s0 = stops[i];
+          const s1 = stops[i + 1];
+          if (normIdx >= s0.pos && normIdx <= s1.pos) {
+            const t = (normIdx - s0.pos) / (s1.pos - s0.pos);
+            return {
+              core: lerpColor(s0.core, s1.core, t),
+              mid: lerpColor(s0.mid, s1.mid, t),
+              halo: lerpColor(s0.halo, s1.halo, t)
+            };
+          }
+        }
+        const last = stops[stops.length - 1];
+        return { core: last.core, mid: last.mid, halo: last.halo };
+      }
+
+      const DEFAULTS = {
+        activation: "click",   // "click" (por defecto: solo botón izq.) | "hover"
+        mode: "pluck",         // "pluck" | "part" | "attract"
+        theme: "white",        // "white" | "amber" | "cyan" | "spectrum"
+        stripesPerFace: 32,    // 16 - 44
+        elasticity: 64,        // 20 - 100
+        bounce: 76,            // 15 - 96
+        soundEnabled: true,
+        volume: 75,            // 0 - 100
+        register: "midHigh",   // "mid" | "midHigh" | "high"
+        scale: "pentatonic",   // "pentatonic" | "lydian" | "minor"
+        brightness: 62,        // 15 - 100
+        resonance: 68          // 20 - 100
+      };
+
+      const state = { ...DEFAULTS };
+
+      const NODES = 30;
+      const SUBSTEPS = 4;
+
+      /* -----------------------------------------------------------
+       * 2. MOTOR DE AUDIO: CAMPANAS TUBULARES (WEB AUDIO API)
+       * ----------------------------------------------------------- */
+      const SCALES = {
+        pentatonic: [0, 2, 4, 7, 9],
+        lydian: [0, 2, 4, 6, 7, 9, 11],
+        minor: [0, 2, 3, 5, 7, 8, 10]
+      };
+
+      const REGISTERS = {
+        mid: { baseMidi: 65, maxMidi: 84 },      // F4 - C6
+        midHigh: { baseMidi: 72, maxMidi: 91 },  // C5 - G6
+        high: { baseMidi: 76, maxMidi: 96 }      // E5 - C7
+      };
+
+      function midiToFreq(midi) {
+        return 440 * Math.pow(2, (midi - 69) / 12);
+      }
+
+      class TubularBellEngine {
+        constructor() {
+          this.ctx = null;
+          this.masterGain = null;
+          this.masterFilter = null;
+          this.compressor = null;
+          this.dryGain = null;
+          this.wetGain = null;
+          this.convolver = null;
+          this.noiseBuffer = null;
+          this.activeVoices = [];
+          this.maxVoices = 16;
+        }
+
+        ensureContext() {
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+
+            this.masterFilter = this.ctx.createBiquadFilter();
+            this.masterFilter.type = "lowpass";
+            this.masterFilter.frequency.value = 11500;
+            this.masterFilter.Q.value = 0.5;
+
+            this.compressor = this.ctx.createDynamicsCompressor();
+            this.compressor.threshold.value = -16;
+            this.compressor.knee.value = 20;
+            this.compressor.ratio.value = 5.5;
+            this.compressor.attack.value = 0.004;
+            this.compressor.release.value = 0.18;
+
+            this.masterGain = this.ctx.createGain();
+            this.masterGain.gain.value = state.soundEnabled ? (state.volume / 100) * 0.72 : 0;
+
+            this.dryGain = this.ctx.createGain();
+            this.dryGain.gain.value = 0.82;
+
+            this.wetGain = this.ctx.createGain();
+            this.wetGain.gain.value = 0.34;
+
+            this.convolver = this.ctx.createConvolver();
+            this.convolver.buffer = this.createHallImpulse(2.55);
+
+            this.dryGain.connect(this.masterFilter);
+            this.convolver.connect(this.wetGain);
+            this.wetGain.connect(this.masterFilter);
+
+            this.masterFilter.connect(this.compressor);
+            this.compressor.connect(this.masterGain);
+            this.masterGain.connect(this.ctx.destination);
+
+            this.noiseBuffer = this.createNoiseBuffer(0.06);
+          }
+
+          if (this.ctx.state === "suspended") {
+            this.ctx.resume().then(() => updateStatusUI()).catch(() => {});
+          } else {
+            updateStatusUI();
+          }
+
+          return this.ctx;
+        }
+
+        createHallImpulse(durationSec) {
+          const sr = this.ctx.sampleRate;
+          const length = Math.floor(sr * durationSec);
+          const buffer = this.ctx.createBuffer(2, length, sr);
+
+          for (let ch = 0; ch < 2; ch++) {
+            const data = buffer.getChannelData(ch);
+            let lp = 0;
+            for (let i = 0; i < length; i++) {
+              const t = i / length;
+              const env = Math.pow(1 - t, 2.75) * (1 - Math.exp(-i / (sr * 0.012)));
+              const white = Math.random() * 2 - 1;
+              const alpha = 0.18 * (1 - t * 0.55) + 0.04;
+              lp = lp + alpha * (white - lp);
+              data[i] = lp * env * 0.9;
+            }
+          }
+          return buffer;
+        }
+
+        createNoiseBuffer(durationSec) {
+          const sr = this.ctx.sampleRate;
+          const length = Math.floor(sr * durationSec);
+          const buffer = this.ctx.createBuffer(1, length, sr);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < length; i++) {
+            data[i] = Math.random() * 2 - 1;
+          }
+          return buffer;
+        }
+
+        updateParams() {
+          if (!this.ctx || !this.masterGain) return;
+          const now = this.ctx.currentTime;
+          const targetVol = state.soundEnabled ? (state.volume / 100) * 0.72 : 0;
+          this.masterGain.gain.setTargetAtTime(targetVol, now, 0.03);
+
+          const resNorm = state.resonance / 100;
+          this.wetGain.gain.setTargetAtTime(0.18 + resNorm * 0.28, now, 0.05);
+        }
+
+        getFrequencyForStripe(globalIndex, totalStripes) {
+          const reg = REGISTERS[state.register] || REGISTERS.midHigh;
+          const intervals = SCALES[state.scale] || SCALES.pentatonic;
+
+          const notes = [];
+          for (let midi = reg.baseMidi; midi <= reg.maxMidi; midi++) {
+            const rel = (midi - reg.baseMidi) % 12;
+            if (intervals.includes(rel)) notes.push(midi);
+          }
+          if (notes.length === 0) return 523.25;
+
+          const norm = totalStripes > 1 ? globalIndex / (totalStripes - 1) : 0.5;
+          const idx = Math.min(notes.length - 1, Math.max(0, Math.round(norm * (notes.length - 1))));
+          return midiToFreq(notes[idx]);
+        }
+
+        triggerBell(globalIndex, totalStripes, velocity = 0.65, panPos = 0) {
+          if (!state.soundEnabled || state.volume <= 0) return;
+          const ctx = this.ensureContext();
+          if (!ctx) return;
+
+          const fire = () => {
+            if (ctx.state !== "running") return;
+            const now = ctx.currentTime;
+            const vel = Math.min(1, Math.max(0.2, velocity));
+            const freq = this.getFrequencyForStripe(globalIndex, totalStripes);
+
+            const brightNorm = state.brightness / 100;
+            const resNorm = state.resonance / 100;
+
+            while (this.activeVoices.length >= this.maxVoices) {
+              const oldest = this.activeVoices.shift();
+              if (oldest && oldest.outGain) {
+                try {
+                  oldest.outGain.gain.cancelScheduledValues(now);
+                  oldest.outGain.gain.setTargetAtTime(0.0001, now, 0.045);
+                  setTimeout(() => oldest.cleanup(), 180);
+                } catch (_) {}
+              }
+            }
+
+            const pitchFactor = Math.max(0.62, Math.min(1.22, 680 / freq));
+            const baseDecay = (1.65 + resNorm * 2.45) * pitchFactor;
+
+            const outGain = ctx.createGain();
+            outGain.gain.setValueAtTime(0.0001, now);
+            outGain.gain.linearRampToValueAtTime(0.24 * vel, now + 0.0038);
+            outGain.gain.exponentialRampToValueAtTime(0.0001, now + baseDecay + 0.25);
+
+            const panner = ctx.createStereoPanner();
+            panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, panPos * 0.78)), now);
+
+            outGain.connect(panner);
+            panner.connect(this.dryGain);
+            panner.connect(this.convolver);
+
+            const nyquist = ctx.sampleRate * 0.45;
+            const partials = [
+              { ratio: 1.0,  amp: 0.42, decayMul: 1.05, detuneHz: 0.85 },
+              { ratio: 2.0,  amp: 0.56, decayMul: 0.96, detuneHz: 1.25 },
+              { ratio: 2.76, amp: 0.28 * (0.65 + brightNorm * 0.65), decayMul: 0.64, detuneHz: 1.4 },
+              { ratio: 3.0,  amp: 0.22, decayMul: 0.72, detuneHz: 0.9 },
+              { ratio: 4.07, amp: 0.14 * (0.35 + brightNorm * 0.95), decayMul: 0.38, detuneHz: 0 },
+              { ratio: 5.40, amp: 0.08 * (0.2 + brightNorm * 1.1), decayMul: 0.24, detuneHz: 0 }
+            ];
+
+            for (const p of partials) {
+              const pFreq = freq * p.ratio;
+              if (pFreq > nyquist) continue;
+
+              const pGain = ctx.createGain();
+              const pDecay = Math.max(0.28, baseDecay * p.decayMul);
+              pGain.gain.setValueAtTime(p.amp, now);
+              pGain.gain.exponentialRampToValueAtTime(0.0001, now + pDecay);
+              pGain.connect(outGain);
+
+              const osc1 = ctx.createOscillator();
+              osc1.type = "sine";
+              osc1.frequency.setValueAtTime(pFreq, now);
+              osc1.connect(pGain);
+              osc1.start(now);
+              osc1.stop(now + pDecay + 0.05);
+
+              if (p.detuneHz > 0) {
+                const osc2 = ctx.createOscillator();
+                osc2.type = "sine";
+                osc2.frequency.setValueAtTime(pFreq + p.detuneHz * (Math.random() > 0.5 ? 1 : -1), now);
+                const g2 = ctx.createGain();
+                g2.gain.value = 0.55;
+                osc2.connect(g2);
+                g2.connect(pGain);
+                osc2.start(now);
+                osc2.stop(now + pDecay + 0.05);
+              }
+            }
+
+            // Excitación FM metálica breve en el ataque (~90 ms)
+            const fmMod = ctx.createOscillator();
+            const fmCar = ctx.createOscillator();
+            const fmIndex = ctx.createGain();
+            const fmEnv = ctx.createGain();
+
+            fmMod.type = "sine";
+            fmCar.type = "sine";
+            fmMod.frequency.setValueAtTime(freq * 2.76, now);
+            fmCar.frequency.setValueAtTime(freq * 2.0, now);
+
+            const modDepth = freq * (0.28 + brightNorm * 0.65) * vel;
+            fmIndex.gain.setValueAtTime(modDepth, now);
+            fmIndex.gain.exponentialRampToValueAtTime(0.1, now + 0.088);
+
+            fmEnv.gain.setValueAtTime(0.24 * brightNorm, now);
+            fmEnv.gain.exponentialRampToValueAtTime(0.0001, now + 0.11);
+
+            fmMod.connect(fmIndex);
+            fmIndex.connect(fmCar.frequency);
+            fmCar.connect(fmEnv);
+            fmEnv.connect(outGain);
+
+            fmMod.start(now);
+            fmCar.start(now);
+            fmMod.stop(now + 0.14);
+            fmCar.stop(now + 0.14);
+
+            // Transitorio corto de maza acolchada
+            if (this.noiseBuffer) {
+              const noise = ctx.createBufferSource();
+              noise.buffer = this.noiseBuffer;
+
+              const bp = ctx.createBiquadFilter();
+              bp.type = "bandpass";
+              bp.frequency.setValueAtTime(2400 + brightNorm * 1800, now);
+              bp.Q.value = 1.9;
+
+              const nGain = ctx.createGain();
+              const nAmp = (0.12 + brightNorm * 0.24) * vel;
+              nGain.gain.setValueAtTime(0.0001, now);
+              nGain.gain.linearRampToValueAtTime(nAmp, now + 0.002);
+              nGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.022);
+
+              noise.connect(bp);
+              bp.connect(nGain);
+              nGain.connect(outGain);
+
+              noise.start(now);
+              noise.stop(now + 0.032);
+            }
+
+            const voice = {
+              outGain,
+              cleanup: () => {
+                try {
+                  outGain.disconnect();
+                  panner.disconnect();
+                } catch (_) {}
+              }
+            };
+            this.activeVoices.push(voice);
+
+            setTimeout(() => {
+              const idx = this.activeVoices.indexOf(voice);
+              if (idx !== -1) this.activeVoices.splice(idx, 1);
+              voice.cleanup();
+            }, (baseDecay + 0.35) * 1000);
+          };
+
+          if (ctx.state === "running") {
+            fire();
+          } else {
+            ctx.resume().then(fire).catch(() => {});
+          }
+        }
+      }
+
+      const bellEngine = new TubularBellEngine();
+
+      /* -----------------------------------------------------------
+       * 3. REFERENCIAS DOM Y CANVAS RETINA
+       * ----------------------------------------------------------- */
+      const canvas = document.getElementById("scene");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const hudHeader = document.getElementById("hudHeader");
+      const audioHint = document.getElementById("audioHint");
+      const hintDot = document.getElementById("hintDot");
+      const audioHintText = document.getElementById("audioHintText");
+
+      const audioToggle = document.getElementById("audioToggle");
+      const iconAudioOn = document.getElementById("iconAudioOn");
+      const iconAudioOff = document.getElementById("iconAudioOff");
+      const audioLabel = document.getElementById("audioLabel");
+      const quickWaveBtn = document.getElementById("quickWaveBtn");
+      const settingsToggle = document.getElementById("settingsToggle");
+      const settingsPanel = document.getElementById("settingsPanel");
+      const bottomDock = document.getElementById("bottomDock");
+      const testArpeggioBtn = document.getElementById("testArpeggioBtn");
+      const resetBtn = document.getElementById("resetBtn");
+
+      const stripesRange = document.getElementById("stripesRange");
+      const stripesVal = document.getElementById("stripesVal");
+      const elasticityRange = document.getElementById("elasticityRange");
+      const elasticityVal = document.getElementById("elasticityVal");
+      const bounceRange = document.getElementById("bounceRange");
+      const bounceVal = document.getElementById("bounceVal");
+      const volumeRange = document.getElementById("volumeRange");
+      const volumeVal = document.getElementById("volumeVal");
+      const brightnessRange = document.getElementById("brightnessRange");
+      const brightnessVal = document.getElementById("brightnessVal");
+      const resonanceRange = document.getElementById("resonanceRange");
+      const resonanceVal = document.getElementById("resonanceVal");
+
+      let width = window.innerWidth;
+      let height = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      function updateStatusUI() {
+        const audioRunning = bellEngine.ctx && bellEngine.ctx.state === "running";
+
+        audioToggle.classList.toggle("active", state.soundEnabled);
+        audioToggle.classList.toggle("muted", !state.soundEnabled);
+        iconAudioOn.style.display = state.soundEnabled ? "block" : "none";
+        iconAudioOff.style.display = state.soundEnabled ? "none" : "block";
+        audioLabel.textContent = state.soundEnabled ? "Audio" : "Silencio";
+
+        hintDot.classList.toggle("ready", Boolean(state.soundEnabled && audioRunning));
+        hintDot.classList.toggle("muted", !state.soundEnabled);
+
+        if (!state.soundEnabled) {
+          audioHintText.textContent =
+            state.activation === "click"
+              ? "Audio silenciado · Mantén clic izq. o toca para vibrar"
+              : "Audio silenciado · Pasa por las cuerdas para vibrar";
+        } else if (!audioRunning) {
+          audioHintText.textContent =
+            state.activation === "click"
+              ? "Haz clic izq. o arrastra en el cubo · Toca para audio"
+              : "Toca para activar el audio · Pasa por las cuerdas";
+        } else {
+          audioHintText.textContent =
+            state.activation === "click"
+              ? "Mantén clic izq. o toca para tocar"
+              : "Pasa el cursor o el dedo por las cuerdas";
+        }
+
+        canvas.classList.toggle("mode-hover", state.activation === "hover");
+      }
+
+      function resizeCanvas() {
+        width = window.innerWidth;
+        height = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        updateCubeGeometry();
+      }
+
+      /* -----------------------------------------------------------
+       * 4. PROYECCIÓN 3D EN PERSPECTIVA DEL CUBO
+       * ----------------------------------------------------------- */
+      const cubeGeo = {
+        top: null,
+        cubeSize: 1,
+        faces: []
+      };
+
+      function projectPoint(x, y, z, yaw, pitch, camDist, fov) {
+        const cosY = Math.cos(yaw);
+        const sinY = Math.sin(yaw);
+        const x1 = x * cosY + z * sinY;
+        const z1 = -x * sinY + z * cosY;
+
+        const cosX = Math.cos(pitch);
+        const sinX = Math.sin(pitch);
+        const y2 = y * cosX - z1 * sinX;
+        const z2 = y * sinX + z1 * cosX;
+
+        const depth = camDist + z2;
+        const scale = fov / Math.max(0.2, depth);
+        return {
+          x: width * 0.5 + x1 * scale,
+          y: height * 0.48 + y2 * scale,
+          depth,
+          scale
+        };
+      }
+
+      function updateCubeGeometry() {
+        const minDim = Math.min(width, height);
+        const cubeHalf = 1.0;
+        const yaw = Math.PI * 0.25 + 0.04;
+        const pitch = 0.135;
+        const camDist = 4.6;
+        const fov = minDim * (width < 600 ? 1.66 : 1.44);
+
+        const p = (x, y, z) => projectPoint(x, y, z, yaw, pitch, camDist, fov);
+        const L = -cubeHalf;
+        const R = cubeHalf;
+        const T = -cubeHalf * 0.96;
+        const B = cubeHalf * 0.96;
+
+        const v = {
+          ntl: p(L, T, R),
+          ntr: p(R, T, R),
+          nbl: p(L, B, R),
+          nbr: p(R, B, R),
+          ftl: p(L, T, L),
+          ftr: p(R, T, L),
+          fbl: p(L, B, L),
+          fbr: p(R, B, L)
+        };
+
+        cubeGeo.top = { tl: v.ftl, tr: v.ftr, bl: v.ntl, br: v.ntr };
+        cubeGeo.cubeSize = minDim * 0.5;
+
+        cubeGeo.faces = [
+          {
+            id: "left",
+            tl: v.ntl,
+            tr: v.ntr,
+            bl: v.nbl,
+            br: v.nbr,
+            brightness: 0.92
+          },
+          {
+            id: "right",
+            tl: v.ntr,
+            tr: v.ftr,
+            bl: v.nbr,
+            br: v.fbr,
+            brightness: 1.0
+          }
+        ];
+      }
+
+      function quadPoint(face, u, v) {
+        const topX = face.tl.x + (face.tr.x - face.tl.x) * u;
+        const topY = face.tl.y + (face.tr.y - face.tl.y) * u;
+        const botX = face.bl.x + (face.br.x - face.bl.x) * u;
+        const botY = face.bl.y + (face.br.y - face.bl.y) * u;
+        return {
+          x: topX + (botX - topX) * v,
+          y: topY + (botY - topY) * v
+        };
+      }
+
+      /* -----------------------------------------------------------
+       * 5. MODELO DE CUERDAS ELÁSTICAS
+       * ----------------------------------------------------------- */
+      let stripes = [];
+
+      function buildStripes() {
+        stripes = [];
+        const perFace = state.stripesPerFace;
+        const total = 2 * perFace;
+
+        let globalIndex = 0;
+        for (let f = 0; f < 2; f++) {
+          for (let i = 0; i < perFace; i++) {
+            const margin = 0.042;
+            const u = margin + (1 - margin * 2) * (perFace > 1 ? i / (perFace - 1) : 0.5);
+            const seed = Math.sin((globalIndex + 1) * 12.9898) * 43758.5453;
+            const rand = seed - Math.floor(seed);
+            const pan = total > 1 ? (globalIndex / (total - 1)) * 2 - 1 : 0;
+
+            stripes.push({
+              faceIdx: f,
+              u,
+              globalIndex,
+              total,
+              pan,
+              disp: new Float32Array(NODES),
+              vel: new Float32Array(NODES),
+              thicknessVar: 0.88 + rand * 0.28,
+              lumVar: 0.86 + ((rand * 1.7) % 1) * 0.22,
+              energy: 0,
+              flash: 0,
+              pulseV: 0.5,      // Origen vertical del pulso luminoso (0..1)
+              pulseAge: 99,     // Segundos transcurridos desde el último golpe
+              soundCooldown: 0
+            });
+            globalIndex++;
+          }
+        }
+      }
+
+      function emitStripePulse(s, yNorm, strength) {
+        s.flash = Math.max(s.flash, Math.min(1, strength));
+        s.pulseV = Math.max(0.05, Math.min(0.95, yNorm));
+        s.pulseAge = 0;
+      }
+
+      /* -----------------------------------------------------------
+       * 6. INTERACCIÓN: "CLIC IZQ." POR DEFECTO Y "AL PASAR" OPCIONAL
+       * ----------------------------------------------------------- */
+      const pointers = new Map();
+      let interactionTimer = null;
+
+      function updateGrabbingCursor() {
+        let anyActiveDown = false;
+        for (const p of pointers.values()) {
+          if (p.isDown) {
+            anyActiveDown = true;
+            break;
+          }
+        }
+        canvas.classList.toggle("is-grabbing", state.activation === "click" && anyActiveDown);
+      }
+
+      function markInteracting() {
+        hudHeader.classList.add("interacting");
+        clearTimeout(interactionTimer);
+        interactionTimer = setTimeout(() => {
+          if (pointers.size === 0) hudHeader.classList.remove("interacting");
+        }, 1200);
+      }
+
+      function releaseAllPointers() {
+        pointers.clear();
+        updateGrabbingCursor();
+        hudHeader.classList.remove("interacting");
+      }
+
+      function onPointerDown(e) {
+        if (e.target !== canvas) return;
+
+        // Ignorar clic derecho (2), central (1) o cualquier botón distinto del izquierdo (0) en ratón
+        if (e.pointerType === "mouse" && e.button !== 0) {
+          return;
+        }
+
+        bellEngine.ensureContext();
+        markInteracting();
+        canvas.setPointerCapture?.(e.pointerId);
+
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        pointers.set(e.pointerId, {
+          id: e.pointerId,
+          pointerType: e.pointerType,
+          x,
+          y,
+          prevX: x,
+          prevY: y,
+          vx: 0,
+          vy: 0,
+          isDown: true
+        });
+
+        updateGrabbingCursor();
+
+        // En ese mismo primer clic izquierdo / toque, aplicar deformación elástica y sonar la campana
+        triggerLocalizedImpulse(x, y, 0.92);
+      }
+
+      function onPointerMove(e) {
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+
+        // MODO "CLIC IZQ." (por defecto): si es ratón y no está pulsado el botón izquierdo, IGNORAR por completo
+        if (state.activation === "click") {
+          if (e.pointerType === "mouse" && (e.buttons & 1) !== 1) {
+            if (pointers.has(e.pointerId)) {
+              pointers.delete(e.pointerId);
+              updateGrabbingCursor();
+            }
+            return;
+          }
+          const existing = pointers.get(e.pointerId);
+          if (!existing || !existing.isDown) {
+            return;
+          }
+          existing.prevX = existing.x;
+          existing.prevY = existing.y;
+          existing.x = x;
+          existing.y = y;
+          existing.vx = existing.x - existing.prevX;
+          existing.vy = existing.y - existing.prevY;
+          markInteracting();
+          return;
+        }
+
+        // MODO "AL PASAR" (opcional)
+        let p = pointers.get(e.pointerId);
+        if (!p) {
+          p = {
+            id: e.pointerId,
+            pointerType: e.pointerType,
+            x,
+            y,
+            prevX: x,
+            prevY: y,
+            vx: 0,
+            vy: 0,
+            isDown: e.pointerType !== "mouse" ? true : (e.buttons & 1) === 1
+          };
+          pointers.set(e.pointerId, p);
+        } else {
+          p.prevX = p.x;
+          p.prevY = p.y;
+          p.x = x;
+          p.y = y;
+          p.vx = p.x - p.prevX;
+          p.vy = p.y - p.prevY;
+          if (e.pointerType === "mouse") {
+            p.isDown = (e.buttons & 1) === 1;
+          }
+        }
+        markInteracting();
+      }
+
+      function onPointerUp(e) {
+        if (pointers.has(e.pointerId)) {
+          pointers.delete(e.pointerId);
+        }
+        updateGrabbingCursor();
+      }
+
+      function onPointerLeave(e) {
+        if (e.pointerType === "mouse" && (state.activation === "hover" || !pointers.get(e.pointerId)?.isDown)) {
+          pointers.delete(e.pointerId);
+          updateGrabbingCursor();
+        }
+      }
+
+      canvas.addEventListener("pointerdown", onPointerDown);
+      canvas.addEventListener("pointermove", onPointerMove);
+      canvas.addEventListener("pointerup", onPointerUp);
+      canvas.addEventListener("pointercancel", onPointerUp);
+      canvas.addEventListener("pointerleave", onPointerLeave);
+      window.addEventListener("pointerup", onPointerUp);
+      window.addEventListener("blur", releaseAllPointers);
+      canvas.addEventListener("contextmenu", (e) => {
+        // Evita que un clic derecho accidental interfiera con la experiencia
+        e.preventDefault();
+      });
+
+      // Pulso inmediato al hacer clic izquierdo o tocar una cuerda
+      function triggerLocalizedImpulse(px, py, strength = 0.92) {
+        const radius = Math.max(78, Math.min(width, height) * 0.13);
+        let closest = null;
+        let closestDist = Infinity;
+
+        for (const s of stripes) {
+          const face = cubeGeo.faces[s.faceIdx];
+          if (!face) continue;
+
+          const topY = Math.min(face.tl.y, face.tr.y);
+          const botY = Math.max(face.bl.y, face.br.y);
+          const vNorm = Math.max(0.05, Math.min(0.95, (py - topY) / Math.max(40, botY - topY)));
+
+          let minDist = Infinity;
+          for (let i = 1; i < NODES - 1; i++) {
+            const v = i / (NODES - 1);
+            const pt = quadPoint(face, s.u, v);
+            const dx = pt.x - px;
+            const dy = pt.y - py;
+            const dist = Math.hypot(dx, dy);
+            if (dist < minDist) minDist = dist;
+
+            if (dist < radius) {
+              const falloff = Math.cos((dist / radius) * Math.PI * 0.5);
+              const dir = dx === 0 ? (s.globalIndex % 2 === 0 ? 1 : -1) : Math.sign(dx);
+              s.vel[i] += dir * falloff * falloff * 0.92 * strength;
+            }
+          }
+
+          if (minDist < closestDist) {
+            closestDist = minDist;
+            closest = { stripe: s, vNorm, dist: minDist };
+          }
+        }
+
+        // Disparar la campana tubular en la cuerda tocada (y opcionalmente la vecina si está muy cerca)
+        if (closest && closestDist < radius * 0.85) {
+          const s = closest.stripe;
+          const vel = Math.min(1, 0.48 + (1 - closestDist / (radius * 0.85)) * 0.52) * strength;
+          if (s.soundCooldown <= 0) {
+            bellEngine.triggerBell(s.globalIndex, s.total, vel, s.pan);
+            emitStripePulse(s, closest.vNorm, vel);
+            s.soundCooldown = 0.095;
+          }
+        }
+      }
+
+      /* -----------------------------------------------------------
+       * 7. OLA VISUAL Y ARPEGIO DE CAMPANAS
+       * ----------------------------------------------------------- */
+      const activeWaves = [];
+
+      function triggerTestWave(withSound = true) {
+        if (withSound) bellEngine.ensureContext();
+        activeWaves.push({
+          progress: -0.06,
+          speed: 0.88,
+          withSound,
+          lastBellStep: -1
+        });
+      }
+
+      function updateTestWaves(dt) {
+        for (let w = activeWaves.length - 1; w >= 0; w--) {
+          const wave = activeWaves[w];
+          wave.progress += dt * wave.speed;
+
+          for (const s of stripes) {
+            const normIdx = s.total > 1 ? s.globalIndex / (s.total - 1) : 0.5;
+            const d = Math.abs(normIdx - wave.progress);
+            if (d < 0.04) {
+              const env = Math.cos((d / 0.04) * Math.PI * 0.5);
+              for (let i = 1; i < NODES - 1; i++) {
+                const v = i / (NODES - 1);
+                s.vel[i] += Math.sin(v * Math.PI) * env * 0.28;
+              }
+              if (wave.withSound && s.soundCooldown <= 0 && normIdx >= wave.progress - 0.015) {
+                const stride = Math.max(2, Math.floor(s.total / 14));
+                const step = Math.floor(s.globalIndex / stride);
+                if (step > wave.lastBellStep) {
+                  wave.lastBellStep = step;
+                  bellEngine.triggerBell(s.globalIndex, s.total, 0.58, s.pan);
+                  emitStripePulse(s, 0.5, 0.92);
+                  s.soundCooldown = 0.14;
+                }
+              }
+            }
+          }
+
+          if (wave.progress > 1.15) activeWaves.splice(w, 1);
+        }
+      }
+
+      /* -----------------------------------------------------------
+       * 8. SIMULACIÓN FÍSICA (SUB-PASOS + DETECCIÓN PRECISA DE CRUCE)
+       * ----------------------------------------------------------- */
+      function stepPhysics(dt) {
+        const clampedDt = Math.min(dt, 0.033);
+        const subDt = clampedDt / SUBSTEPS;
+
+        const elastNorm = state.elasticity / 100;
+        const bounceNorm = state.bounce / 100;
+
+        const kRest = 28 + elastNorm * 98;
+        const kTension = 165 + elastNorm * 440;
+        const damping = 5.2 - bounceNorm * 4.3;
+
+        const interactionRadius = Math.max(66, Math.min(width, height) * 0.115);
+        const maxGrabDisp = 0.088;
+
+        for (let step = 0; step < SUBSTEPS; step++) {
+          if (step === 0 && pointers.size > 0) {
+            for (const s of stripes) {
+              const face = cubeGeo.faces[s.faceIdx];
+              if (!face) continue;
+
+              const faceWidthPx = Math.max(
+                40,
+                0.5 * (Math.hypot(face.tr.x - face.tl.x, face.tr.y - face.tl.y) +
+                       Math.hypot(face.br.x - face.bl.x, face.br.y - face.bl.y))
+              );
+              const topY = Math.min(face.tl.y, face.tr.y);
+              const botY = Math.max(face.bl.y, face.br.y);
+              const faceH = Math.max(40, botY - topY);
+
+              for (const p of pointers.values()) {
+                // Seguridad adicional: en modo "click" solo actuar si el puntero está activo/pulsado
+                if (state.activation === "click" && !p.isDown) continue;
+                if (p.y < topY - 28 || p.y > botY + 28) continue;
+
+                const vNorm = Math.max(0.05, Math.min(0.95, (p.y - topY) / faceH));
+                const centerNode = Math.round(vNorm * (NODES - 1));
+                const pt = quadPoint(face, s.u, vNorm);
+                const ropeX = pt.x + s.disp[centerNode] * faceWidthPx;
+
+                const dx = ropeX - p.x;
+                const dy = pt.y - p.y;
+                const dist = Math.hypot(dx, dy);
+                const speed = Math.hypot(p.vx, p.vy);
+
+                // Detección de cruce de segmento horizontal para no perder cuerdas en barridos rápidos
+                const prevDx = ropeX - p.prevX;
+                const crossed = (prevDx < 0 && dx >= 0) || (prevDx > 0 && dx <= 0);
+
+                if (crossed && speed > 0.65 && s.soundCooldown <= 0 && Math.abs(dy) < 62) {
+                  const velNorm = Math.min(1, 0.28 + (speed / 30) * 0.72);
+                  bellEngine.triggerBell(s.globalIndex, s.total, velNorm, s.pan);
+                  emitStripePulse(s, vNorm, velNorm);
+                  s.soundCooldown = 0.11;
+                }
+
+                if (dist > interactionRadius * 1.15) continue;
+
+                const falloff = Math.max(0, 1 - dist / interactionRadius);
+                const smooth = falloff * falloff;
+
+                if (state.mode === "pluck") {
+                  const moveDirX = p.vx / faceWidthPx;
+                  if (speed > 0.8) {
+                    const impulse = moveDirX * smooth * 22.0;
+                    for (let i = 1; i < NODES - 1; i++) {
+                      const nv = Math.abs(i - centerNode) / 6.5;
+                      if (nv < 1) {
+                        const bell = Math.cos(nv * Math.PI * 0.5);
+                        s.vel[i] += impulse * bell;
+                      }
+                    }
+                  } else if (dist < interactionRadius * 0.36) {
+                    const push = Math.sign(dx || 1) * smooth * 0.08;
+                    s.disp[centerNode] = Math.max(
+                      -maxGrabDisp,
+                      Math.min(maxGrabDisp, s.disp[centerNode] + push * 0.06)
+                    );
+                  }
+                } else if (state.mode === "part") {
+                  const side = dx >= 0 ? 1 : -1;
+                  const target = side * smooth * 0.072;
+                  for (let i = 1; i < NODES - 1; i++) {
+                    const nv = Math.abs(i - centerNode) / 8.5;
+                    if (nv < 1) {
+                      const bell = Math.cos(nv * Math.PI * 0.5);
+                      s.vel[i] += (target * bell - s.disp[i]) * 2.2 * bell;
+                    }
+                  }
+                } else if (state.mode === "attract") {
+                  const targetDisp = Math.max(
+                    -maxGrabDisp * 1.15,
+                    Math.min(maxGrabDisp * 1.15, (p.x - pt.x) / faceWidthPx)
+                  );
+                  for (let i = 1; i < NODES - 1; i++) {
+                    const nv = Math.abs(i - centerNode) / 7.5;
+                    if (nv < 1) {
+                      const bell = Math.cos(nv * Math.PI * 0.5);
+                      s.vel[i] += (targetDisp * bell - s.disp[i]) * 1.7 * bell;
+                    }
+                  }
+                }
+              }
+            }
+          }
+
+          for (let sIdx = 0; sIdx < stripes.length; sIdx++) {
+            const s = stripes[sIdx];
+            const d = s.disp;
+            const v = s.vel;
+            const leftS = sIdx > 0 ? stripes[sIdx - 1] : null;
+            const rightS = sIdx < stripes.length - 1 ? stripes[sIdx + 1] : null;
+
+            let maxEnergy = 0;
+            for (let i = 1; i < NODES - 1; i++) {
+              const restore = -kRest * d[i];
+              const tension = kTension * (d[i - 1] - 2 * d[i] + d[i + 1]);
+              const damp = -damping * v[i];
+
+              let coupling = 0;
+              if (leftS && leftS.faceIdx === s.faceIdx) {
+                coupling += (leftS.disp[i] - d[i]) * 2.1;
+              }
+              if (rightS && rightS.faceIdx === s.faceIdx) {
+                coupling += (rightS.disp[i] - d[i]) * 2.1;
+              }
+
+              const acc = restore + tension + damp + coupling;
+              v[i] += acc * subDt;
+              d[i] += v[i] * subDt;
+
+              if (d[i] > 0.14) { d[i] = 0.14; v[i] *= -0.25; }
+              if (d[i] < -0.14) { d[i] = -0.14; v[i] *= -0.25; }
+
+              const e = Math.abs(d[i]) * 10 + Math.abs(v[i]) * 1.35;
+              if (e > maxEnergy) maxEnergy = e;
+            }
+            d[0] = 0;
+            d[NODES - 1] = 0;
+            v[0] = 0;
+            v[NODES - 1] = 0;
+
+            s.energy = s.energy * 0.85 + Math.min(1.5, maxEnergy) * 0.15;
+          }
+        }
+
+        for (const p of pointers.values()) {
+          p.vx *= 0.62;
+          p.vy *= 0.62;
+        }
+        for (const s of stripes) {
+          if (s.soundCooldown > 0) s.soundCooldown -= clampedDt;
+          if (s.flash > 0) s.flash = Math.max(0, s.flash - clampedDt * 1.45);
+          if (s.pulseAge < 1.2) s.pulseAge += clampedDt;
+        }
+      }
+
+      /* -----------------------------------------------------------
+       * 9. RENDERIZADO VISUAL (GALERÍA OSCURA + ONDA VERTICAL)
+       * ----------------------------------------------------------- */
+      function rgba(rgb, alpha) {
+        return `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${alpha})`;
+      }
+
+      function render() {
+        const theme = THEMES[state.theme];
+
+        ctx.fillStyle = "#030305";
+        ctx.fillRect(0, 0, width, height);
+
+        // Iluminación ambiental de galería
+        const ambGrad = ctx.createRadialGradient(
+          width * 0.5, height * 0.46, cubeGeo.cubeSize * 0.08,
+          width * 0.5, height * 0.50, Math.max(width, height) * 0.62
+        );
+        ambGrad.addColorStop(0, theme.ambient);
+        ambGrad.addColorStop(0.5, "rgba(12, 14, 22, 0.06)");
+        ambGrad.addColorStop(1, "rgba(2, 2, 4, 0.9)");
+        ctx.fillStyle = ambGrad;
+        ctx.fillRect(0, 0, width, height);
+
+        // Tapa superior bien definida con bisel fino
+        if (cubeGeo.top) {
+          const t = cubeGeo.top;
+          ctx.beginPath();
+          ctx.moveTo(t.tl.x, t.tl.y);
+          ctx.lineTo(t.tr.x, t.tr.y);
+          ctx.lineTo(t.br.x, t.br.y);
+          ctx.lineTo(t.bl.x, t.bl.y);
+          ctx.closePath();
+
+          const topGrad = ctx.createLinearGradient(t.tl.x, t.tl.y, t.br.x, t.br.y);
+          topGrad.addColorStop(0, "rgba(255, 255, 255, 0.042)");
+          topGrad.addColorStop(1, "rgba(8, 9, 13, 0.96)");
+          ctx.fillStyle = topGrad;
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // Reflejo invertido y difuminado sobre suelo oscuro
+        renderFloorReflection(theme);
+
+        // Caras verticales negro mate
+        for (const face of cubeGeo.faces) {
+          ctx.beginPath();
+          ctx.moveTo(face.tl.x, face.tl.y);
+          ctx.lineTo(face.tr.x, face.tr.y);
+          ctx.lineTo(face.br.x, face.br.y);
+          ctx.lineTo(face.bl.x, face.bl.y);
+          ctx.closePath();
+          ctx.fillStyle = face.id === "left" ? theme.faceLeft : theme.faceRight;
+          ctx.fill();
+
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+
+        // Cuerdas verticales LED
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        for (const s of stripes) {
+          const face = cubeGeo.faces[s.faceIdx];
+          if (!face) continue;
+
+          const normIdx = s.total > 1 ? s.globalIndex / (s.total - 1) : 0.5;
+          const colors = getStripeColors(theme, normIdx);
+
+          const energyBoost = Math.min(1, s.energy * 0.6);
+          const flashBoost = s.flash * 0.95;
+          const totalBoost = Math.min(1.35, energyBoost + flashBoost);
+          const faceBright = face.brightness * s.lumVar;
+
+          const pts = new Array(NODES);
+          for (let i = 0; i < NODES; i++) {
+            const v = i / (NODES - 1);
+            pts[i] = quadPoint(face, s.u + s.disp[i], v);
+          }
+
+          const baseW = Math.max(1.15, Math.min(3.4, (cubeGeo.cubeSize / state.stripesPerFace) * 0.24)) * s.thicknessVar;
+          const glowStrength = 0.85 + totalBoost * 0.72;
+
+          // Halo exterior
+          ctx.beginPath();
+          traceSmoothCurve(ctx, pts);
+          ctx.strokeStyle = rgba(colors.halo, (0.09 + totalBoost * 0.17) * faceBright);
+          ctx.lineWidth = baseW * (4.0 + glowStrength * 2.1);
+          ctx.stroke();
+
+          // Halo intermedio
+          ctx.strokeStyle = rgba(colors.mid, (0.20 + totalBoost * 0.26) * faceBright);
+          ctx.lineWidth = baseW * (2.0 + totalBoost * 0.55);
+          ctx.stroke();
+
+          // Núcleo LED
+          ctx.strokeStyle = rgba(colors.core, Math.min(1, (0.74 + totalBoost * 0.35) * faceBright));
+          ctx.lineWidth = baseW * (1 + s.flash * 0.22);
+          ctx.stroke();
+
+          // Pulso luminoso vertical viajero cuando suena la campana tubular
+          if (s.pulseAge < 0.85) {
+            const prog = s.pulseAge / 0.85;
+            const alpha = (1 - prog) * 0.92;
+            const spread = prog * 0.58;
+            for (const dir of [-1, 1]) {
+              const vTarget = s.pulseV + dir * spread;
+              if (vTarget > 0.02 && vTarget < 0.98) {
+                const idxF = vTarget * (NODES - 1);
+                const i0 = Math.floor(idxF);
+                const i1 = Math.min(NODES - 1, i0 + 1);
+                const frac = idxF - i0;
+                const dInterp = s.disp[i0] * (1 - frac) + s.disp[i1] * frac;
+                const ptP = quadPoint(face, s.u + dInterp, vTarget);
+
+                const pGrad = ctx.createRadialGradient(ptP.x, ptP.y, 0.5, ptP.x, ptP.y, baseW * 6.5);
+                pGrad.addColorStop(0, rgba(colors.core, alpha));
+                pGrad.addColorStop(0.5, rgba(colors.mid, alpha * 0.4));
+                pGrad.addColorStop(1, rgba(colors.halo, 0));
+                ctx.fillStyle = pGrad;
+                ctx.beginPath();
+                ctx.arc(ptP.x, ptP.y, baseW * 6.5, 0, Math.PI * 2);
+                ctx.fill();
+              }
+            }
+          }
+        }
+        ctx.restore();
+
+        // Arista frontal central con bisel fino
+        if (cubeGeo.faces.length === 2) {
+          const edgeTop = cubeGeo.faces[0].tr;
+          const edgeBot = cubeGeo.faces[0].br;
+          ctx.beginPath();
+          ctx.moveTo(edgeTop.x, edgeTop.y);
+          ctx.lineTo(edgeBot.x, edgeBot.y);
+          ctx.strokeStyle = "rgba(0, 0, 0, 0.82)";
+          ctx.lineWidth = 2.4;
+          ctx.stroke();
+
+          ctx.beginPath();
+          ctx.moveTo(edgeTop.x, edgeTop.y);
+          ctx.lineTo(edgeBot.x, edgeBot.y);
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.16)";
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+      }
+
+      function traceSmoothCurve(context, pts) {
+        context.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length - 1; i++) {
+          const mx = (pts[i].x + pts[i + 1].x) * 0.5;
+          const my = (pts[i].y + pts[i + 1].y) * 0.5;
+          context.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+        }
+        const last = pts[pts.length - 1];
+        context.lineTo(last.x, last.y);
+      }
+
+      function renderFloorReflection(theme) {
+        ctx.save();
+        for (const face of cubeGeo.faces) {
+          const bl = face.bl;
+          const br = face.br;
+          const reflLen = cubeGeo.cubeSize * 0.3;
+
+          const floorGrad = ctx.createLinearGradient(
+            (bl.x + br.x) * 0.5, (bl.y + br.y) * 0.5,
+            (bl.x + br.x) * 0.5, (bl.y + br.y) * 0.5 + reflLen
+          );
+          floorGrad.addColorStop(0, rgba(theme.floorTint, 0.12));
+          floorGrad.addColorStop(0.55, rgba(theme.floorTint, 0.035));
+          floorGrad.addColorStop(1, "rgba(3, 3, 5, 0)");
+
+          ctx.beginPath();
+          ctx.moveTo(bl.x, bl.y);
+          ctx.lineTo(br.x, br.y);
+          ctx.lineTo(br.x + (br.x - bl.x) * 0.1, br.y + reflLen);
+          ctx.lineTo(bl.x - (br.x - bl.x) * 0.1, bl.y + reflLen);
+          ctx.closePath();
+          ctx.fillStyle = floorGrad;
+          ctx.fill();
+        }
+
+        // Reflejo especular dinámico por cuerda
+        for (const s of stripes) {
+          const face = cubeGeo.faces[s.faceIdx];
+          if (!face) continue;
+          const normIdx = s.total > 1 ? s.globalIndex / (s.total - 1) : 0.5;
+          const colors = getStripeColors(theme, normIdx);
+
+          const basePt = quadPoint(face, s.u + s.disp[NODES - 2] * 0.55, 1);
+          const boost = Math.min(1, s.energy * 0.45 + s.flash * 0.9);
+          const h = cubeGeo.cubeSize * (0.11 + boost * 0.15);
+          const alpha = (0.075 + boost * 0.15) * s.lumVar;
+
+          const grad = ctx.createLinearGradient(basePt.x, basePt.y, basePt.x, basePt.y + h);
+          grad.addColorStop(0, rgba(colors.mid, alpha));
+          grad.addColorStop(1, "rgba(3, 3, 5, 0)");
+
+          ctx.beginPath();
+          ctx.moveTo(basePt.x, basePt.y);
+          ctx.lineTo(basePt.x, basePt.y + h);
+          ctx.strokeStyle = grad;
+          ctx.lineWidth = Math.max(1.8, (cubeGeo.cubeSize / state.stripesPerFace) * 0.46);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
+      /* -----------------------------------------------------------
+       * 10. BUCLE PRINCIPAL
+       * ----------------------------------------------------------- */
+      let lastTime = performance.now();
+
+      function loop(now) {
+        const dt = (now - lastTime) * 0.001;
+        lastTime = now;
+
+        updateTestWaves(dt);
+        stepPhysics(dt);
+        render();
+
+        requestAnimationFrame(loop);
+      }
+
+      /* -----------------------------------------------------------
+       * 11. EVENTOS DE INTERFAZ (AISLADOS DEL CANVAS)
+       * ----------------------------------------------------------- */
+      function setPanelOpen(open) {
+        settingsPanel.classList.toggle("open", open);
+        settingsToggle.classList.toggle("active", open);
+        settingsToggle.setAttribute("aria-expanded", String(open));
+      }
+
+      // Evitar que clics o arrastres en la UI lleguen al canvas
+      [settingsPanel, bottomDock].forEach((el) => {
+        el.addEventListener("pointerdown", (e) => e.stopPropagation());
+        el.addEventListener("pointermove", (e) => e.stopPropagation());
+        el.addEventListener("pointerup", (e) => e.stopPropagation());
+      });
+
+      settingsToggle.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setPanelOpen(!settingsPanel.classList.contains("open"));
+      });
+
+      document.addEventListener("pointerdown", (e) => {
+        if (
+          settingsPanel.classList.contains("open") &&
+          !settingsPanel.contains(e.target) &&
+          !bottomDock.contains(e.target)
+        ) {
+          setPanelOpen(false);
+        }
+      });
+
+      audioHint.addEventListener("click", () => {
+        state.soundEnabled = true;
+        bellEngine.ensureContext();
+        bellEngine.updateParams();
+        updateStatusUI();
+        triggerTestWave(true);
+      });
+
+      audioToggle.addEventListener("click", () => {
+        bellEngine.ensureContext();
+        state.soundEnabled = !state.soundEnabled;
+        bellEngine.updateParams();
+        updateStatusUI();
+      });
+
+      quickWaveBtn.addEventListener("click", () => triggerTestWave(true));
+      testArpeggioBtn.addEventListener("click", () => triggerTestWave(true));
+
+      document.querySelectorAll("#activationGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#activationGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.activation = btn.dataset.activation;
+          releaseAllPointers();
+          updateStatusUI();
+        });
+      });
+
+      document.querySelectorAll("#modeGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#modeGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.mode = btn.dataset.mode;
+        });
+      });
+
+      document.querySelectorAll("#themeGroup .theme-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#themeGroup .theme-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.theme = btn.dataset.theme;
+        });
+      });
+
+      document.querySelectorAll("#registerGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#registerGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.register = btn.dataset.register;
+        });
+      });
+
+      document.querySelectorAll("#scaleGroup .seg-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll("#scaleGroup .seg-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          state.scale = btn.dataset.scale;
+        });
+      });
+
+      stripesRange.addEventListener("input", () => {
+        state.stripesPerFace = Number(stripesRange.value);
+        stripesVal.textContent = String(state.stripesPerFace);
+        buildStripes();
+      });
+
+      elasticityRange.addEventListener("input", () => {
+        state.elasticity = Number(elasticityRange.value);
+        elasticityVal.textContent = String(state.elasticity);
+      });
+
+      bounceRange.addEventListener("input", () => {
+        state.bounce = Number(bounceRange.value);
+        bounceVal.textContent = String(state.bounce);
+      });
+
+      volumeRange.addEventListener("input", () => {
+        state.volume = Number(volumeRange.value);
+        volumeVal.textContent = `${state.volume}%`;
+        bellEngine.updateParams();
+      });
+
+      brightnessRange.addEventListener("input", () => {
+        state.brightness = Number(brightnessRange.value);
+        brightnessVal.textContent = String(state.brightness);
+      });
+
+      resonanceRange.addEventListener("input", () => {
+        state.resonance = Number(resonanceRange.value);
+        resonanceVal.textContent = String(state.resonance);
+        bellEngine.updateParams();
+      });
+
+      resetBtn.addEventListener("click", () => {
+        Object.assign(state, DEFAULTS);
+        activeWaves.length = 0;
+        releaseAllPointers();
+
+        stripesRange.value = state.stripesPerFace;
+        stripesVal.textContent = String(state.stripesPerFace);
+        elasticityRange.value = state.elasticity;
+        elasticityVal.textContent = String(state.elasticity);
+        bounceRange.value = state.bounce;
+        bounceVal.textContent = String(state.bounce);
+        volumeRange.value = state.volume;
+        volumeVal.textContent = `${state.volume}%`;
+        brightnessRange.value = state.brightness;
+        brightnessVal.textContent = String(state.brightness);
+        resonanceRange.value = state.resonance;
+        resonanceVal.textContent = String(state.resonance);
+
+        document.querySelectorAll("#activationGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.activation === state.activation);
+        });
+        document.querySelectorAll("#modeGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.mode === state.mode);
+        });
+        document.querySelectorAll("#themeGroup .theme-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.theme === state.theme);
+        });
+        document.querySelectorAll("#registerGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.register === state.register);
+        });
+        document.querySelectorAll("#scaleGroup .seg-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.scale === state.scale);
+        });
+
+        bellEngine.updateParams();
+        updateStatusUI();
+        buildStripes();
+      });
+
+      window.addEventListener("resize", resizeCanvas);
+
+      // Arranque inicial
+      resizeCanvas();
+      buildStripes();
+      updateStatusUI();
+      requestAnimationFrame(loop);
+
+      // Onda visual sutil de bienvenida al cargar (sin sonido hasta que el usuario interactúe)
+      setTimeout(() => {
+        triggerTestWave(false);
+      }, 450);
+    })();
+  </script>
+</body>
+</html>
